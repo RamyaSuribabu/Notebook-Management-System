@@ -27,7 +27,7 @@ def get_db_connection():
 # ---------------- HOME ----------------
 @app.route('/')
 def home():
-    return "App is working"
+    return redirect('/login')
 
 # ---------------- REGISTER ----------------
 @app.route('/register', methods=['GET', 'POST'])
