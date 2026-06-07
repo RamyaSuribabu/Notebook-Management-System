@@ -1,5 +1,6 @@
 from flask import Flask, render_template, request, redirect, session, flash, url_for
 import sqlite3
+import os
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_mail import Mail, Message
 from itsdangerous import URLSafeTimedSerializer, SignatureExpired, BadSignature
@@ -15,14 +16,43 @@ app.config['MAIL_USERNAME'] = 'katururamya8@gmail.com'
 app.config['MAIL_PASSWORD'] = 'ygroipozdyceqltx'
 
 mail = Mail(app)
-
 s = URLSafeTimedSerializer(app.secret_key)
 
 # ---------------- DATABASE ----------------
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, 'database.db')
+
 def get_db_connection():
-    conn = sqlite3.connect('database.db')
+    conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+
+    cur.execute('''
+    CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password TEXT NOT NULL
+    )
+    ''')
+
+    cur.execute('''
+    CREATE TABLE IF NOT EXISTS notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        user_id INTEGER,
+        FOREIGN KEY(user_id) REFERENCES users(id)
+    )
+    ''')
+
+    conn.commit()
+    conn.close()
 
 # ---------------- HOME ----------------
 @app.route('/')
@@ -49,9 +79,7 @@ def register():
                     (username, email, password))
         conn.commit()
 
-        cur.close()
         conn.close()
-
         flash("Registered successfully", "success")
         return redirect('/login')
 
@@ -70,7 +98,6 @@ def login():
         cur.execute("SELECT * FROM users WHERE username=?", (username,))
         user = cur.fetchone()
 
-        cur.close()
         conn.close()
 
         if user and check_password_hash(user['password'], password):
@@ -118,13 +145,12 @@ def contact():
             )
 
             msg.body = f"""
-            Name: {name}
-            Email: {email}
-            Message: {message}
-            """
+Name: {name}
+Email: {email}
+Message: {message}
+"""
 
             mail.send(msg)
-
             flash("Message sent successfully!", "success")
             return redirect('/contact')
 
@@ -140,7 +166,7 @@ def search():
     if 'user_id' not in session:
         return redirect('/login')
 
-    keyword = request.args.get('keyword')
+    keyword = request.args.get('keyword', '')
 
     conn = get_db_connection()
     cur = conn.cursor()
@@ -168,7 +194,6 @@ def forgot():
 
         conn = get_db_connection()
         cur = conn.cursor()
-
         cur.execute("SELECT * FROM users WHERE email=?", (email,))
         user = cur.fetchone()
 
@@ -192,7 +217,7 @@ def forgot():
             print("MAIL ERROR:", e)
             print(link)
 
-        flash("Reset link sent! Check email or terminal.", "info")
+        flash("Reset link sent!", "info")
         return redirect('/login')
 
     return render_template("forgot.html")
@@ -212,7 +237,6 @@ def reset(token):
 
         conn = get_db_connection()
         cur = conn.cursor()
-
         cur.execute("UPDATE users SET password=? WHERE email=?",
                     (password, email))
         conn.commit()
@@ -267,6 +291,24 @@ def viewall():
 
     return render_template("viewnotes.html", notes=notes)
 
+@app.route('/viewnotes/<int:note_id>')
+def viewnotes(note_id):
+    if 'user_id' not in session:
+        return redirect('/login')
+
+    conn = get_db_connection()
+    cur = conn.cursor()
+
+    cur.execute("""
+        SELECT * FROM notes
+        WHERE id=? AND user_id=?
+    """, (note_id, session['user_id']))
+
+    note = cur.fetchone()
+    conn.close()
+
+    return render_template("singlenote.html", note=note)
+
 # ---------------- DELETE ----------------
 @app.route('/deletenote/<int:id>', methods=['POST'])
 def deletenote(id):
@@ -286,4 +328,5 @@ def deletenote(id):
 
 # ---------------- RUN ----------------
 if __name__ == "__main__":
+    init_db()   # 🔥 creates tables automatically
     app.run(debug=True)
