@@ -1,0 +1,43 @@
+@app.route('/contact', methods=['GET', 'POST'])
+def contact():
+    if request.method == 'POST':
+        try:
+            name = request.form['name']
+            email = request.form['email']
+            message = request.form['message']
+
+            msg = Message(
+                subject=f"New Contact Message from {name}",
+                sender=app.config['MAIL_USERNAME'],
+                recipients=['admin@gmail.com']
+            )
+
+            msg.body = f"""
+You received a new message:
+
+Name: {name}
+Email: {email}
+Message: {message}
+"""
+
+            # ✅ SAFE MAIL SEND (won’t crash app)
+            try:
+                mail.send(msg)
+                flash("Message sent successfully!", "success")
+            except Exception as e:
+                print("MAIL ERROR:", e)
+
+                # fallback → print in terminal
+                print("\n--- CONTACT MESSAGE ---")
+                print(msg.body)
+                print("-----------------------\n")
+
+                flash("Mail failed, but message saved in terminal", "warning")
+
+            return redirect('/contact')
+
+        except Exception as e:
+            print("ERROR:", e)
+            flash("Something went wrong!", "danger")
+
+    return render_template('contact.html')
